@@ -3,7 +3,7 @@
 Aplikasi punya dua bagian:
 
 - **Backend Flask** (`app.py`, port 5000) menjalankan CURE (`cure.py`) dan IndoBERT-RCNN dari checkpoint `checkpoints/indobert_rcnn_stunting.pt`. Endpoint untuk front end: `POST /api/analyze`.
-- **Front end Next.js** (`app/`, `lib/`). Bila `NEXT_PUBLIC_API_URL` diset, berkas dikirim ke backend. Bila tidak diset, analisis berjalan di browser dalam **mode tanpa model**: CURE (port TypeScript dari `cure.py`) ditambah **Kategori Permenkes (aturan ambang)**, tanpa label IndoBERT. Mode yang aktif selalu ditampilkan sebagai badge di halaman.
+- **Front end Next.js** (`app/`, `lib/`). Bila `NEXT_PUBLIC_API_URL` diset, berkas dikirim ke backend. Tanpa itu, CURE berjalan di browser dan IndoBERT dapat diaktifkan secara opt-in melalui `NEXT_PUBLIC_VERCEL_INFERENCE=true`. Tanpa persetujuan tersebut, label yang dipakai tetap **Kategori Permenkes (aturan ambang)**. Mode aktif selalu ditampilkan sebagai badge.
 
 ## 1. Lokal
 
@@ -18,7 +18,7 @@ NEXT_PUBLIC_API_URL=http://localhost:5000 npm run dev      # http://localhost:30
 # PowerShell: $env:NEXT_PUBLIC_API_URL="http://localhost:5000"; npm run dev
 ```
 
-Tanpa `NEXT_PUBLIC_API_URL`, `npm run dev` berjalan dalam mode tanpa model.
+Tanpa `NEXT_PUBLIC_API_URL` dan `NEXT_PUBLIC_VERCEL_INFERENCE=true`, `npm run dev` berjalan dalam mode tanpa model.
 Tes: `python -m unittest discover tests/` (tes port CURE TypeScript butuh Node ≥ 22.6).
 
 Parameter `POST /api/analyze` (multipart): `file` (.xlsx/.xls), `n_clusters`, `n_representatives`, `shrink_factor`, `sample_size`, `reference_date` (YYYY-MM-DD). `reference_date` adalah tanggal ukur yang dipakai untuk menghitung usia bila berkas hanya punya `Tgl Lahir`.
@@ -46,7 +46,18 @@ Catatan: CURE hierarkis di Python lambat untuk `sample_size` besar. Gunicorn dib
 
 *Project → Settings → Environment Variables*: tambahkan `NEXT_PUBLIC_API_URL=https://<user>-<space>.hf.space` (tanpa `/` di akhir), lalu **Redeploy**. Variabel ini ditanam saat build, jadi perubahan baru berlaku setelah redeploy.
 
-## 4. Privasi data (UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi)
+## 4. IndoBERT on Vercel Hobby (best-effort, CPU only)
+
+The Vercel Python function at `api/predict.py` accepts up to 32 clinical notes per request. CURE and the workbook stay in the browser; note text is sent only after the user checks the consent box. The function loads `checkpoints/indobert_rcnn_stunting_e50_warmstart.pt` from Git LFS and downloads the public IndoBERT tokenizer/config on cold start.
+
+The checkpoint alone is about 510 MB, and PyTorch/Transformers make the function larger than Vercel's standard 500 MB Python bundle limit. For a Hobby-only attempt:
+
+1. Keep the Vercel project on Hobby; do not enable paid features or upgrade.
+2. For a first test, set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` and `NEXT_PUBLIC_VERCEL_INFERENCE=true` in the **Preview** environment variables, then deploy a preview. Leave Production unset until the preview is verified. Large Functions require Fluid Compute. On Hobby, included CPU, memory, and invocation allowances apply, and the deployment may pause if an allowance is exhausted; on paid plans, compute may be billed. If the project is not on Hobby, stop rather than upgrade or enable paid usage.
+3. Keep `NEXT_PUBLIC_API_URL` unset so the workbook is not sent to another backend. The Vercel Git integration must check out the actual LFS object, not just its pointer; if it does not, the prediction endpoint returns HTTP 503.
+4. Open the site and explicitly opt in before sending any notes. The function does not log note text. Anonymize clinical notes first; the Vercel endpoint is public and CPU-only, so cold starts and predictions may be slow. This is a feasibility test, not a production health service.
+
+## 5. Privasi data (UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi)
 
 - Data anak termasuk **data pribadi yang bersifat spesifik**. Unggah hanya data yang sudah **dianonimkan**: hapus Nama, NIK, alamat, dan nama orang tua. Kolom-kolom itu juga dibuang otomatis oleh API dan UI, tetapi jangan mengandalkannya.
 - Backend tidak menyimpan berkas unggahan. Salinan sementara dihapus setelah diproses, dan log tidak memuat nama. Space publik tetap dapat dipanggil siapa pun, jadi jangan unggah data yang belum dianonimkan.

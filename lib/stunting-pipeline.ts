@@ -51,7 +51,7 @@ export interface SheetResult {
 }
 
 export interface PipelineResult {
-  mode: 'server' | 'client';
+  mode: 'server' | 'client' | 'vercel';
   indobertActive: boolean;
   originalFilename: string;
   totalRows: number;
@@ -563,6 +563,61 @@ export function fromServerResponse(body: ServerResponse, filename: string, param
   };
 }
 
+export interface IndoBertRecordPrediction {
+  label_description: string;
+  confidence: number;
+}
+
+export function attachIndoBertPredictions(
+  result: PipelineResult,
+  predictions: IndoBertRecordPrediction[]
+): PipelineResult {
+  const expectedCount = result.sheets.reduce((count, sheet) => count + sheet.records.length, 0);
+  if (predictions.length !== expectedCount) {
+    throw new AnalysisError(`Jumlah prediksi IndoBERT (${predictions.length}) tidak cocok dengan jumlah baris (${expectedCount}).`);
+  }
+
+  let predictionIndex = 0;
+  const sheets = result.sheets.map(sheet => {
+    const noteColumns = sheet.columns.filter(column => columnRole(column) === 'notes');
+    const records = sheet.records.map(record => {
+      const prediction = predictions[predictionIndex++];
+      if (!prediction || !prediction.label_description.trim() || !Number.isFinite(prediction.confidence)
+        || prediction.confidence < 0 || prediction.confidence > 1) {
+        throw new AnalysisError('Respons IndoBERT berisi label atau confidence yang tidak valid.');
+      }
+      const note = noteColumns
+        .map(column => String(record[column] ?? '').trim())
+        .filter(Boolean)
+        .join(' | ');
+      return {
+        ...record,
+        Catatan_Input_IndoBERT: note,
+        [MODEL_LABEL_FIELD]: prediction.label_description,
+        IndoBERT_Record_Confidence: prediction.confidence,
+      };
+    });
+    const columns = [...sheet.columns];
+    for (const column of ['Catatan_Input_IndoBERT', MODEL_LABEL_FIELD, 'IndoBERT_Record_Confidence']) {
+      if (!columns.includes(column)) columns.push(column);
+    }
+    return summarizeSheet({
+      ...sheet,
+      columns,
+      records,
+    }, MODEL_LABEL_FIELD, null);
+  });
+
+  return {
+    ...result,
+    mode: 'vercel',
+    indobertActive: true,
+    sheets,
+    labelField: MODEL_LABEL_FIELD,
+    labelTitle: 'Prediksi IndoBERT-RCNN (Vercel)',
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Interpretasi dihitung dari angka hasil (bukan teks statis)
 // ---------------------------------------------------------------------------
@@ -614,7 +669,9 @@ export function exportResultToExcel(result: PipelineResult): ArrayBuffer {
     ['Sistem Analisis', 'CURE-IndoBERT for Stunting Analytics'],
     ['Mode', result.mode === 'server'
       ? (result.indobertActive ? 'Server: CURE + model IndoBERT-RCNN' : 'Server: CURE (checkpoint IndoBERT belum tersedia)')
-      : 'Browser tanpa model: CURE + kategori Permenkes (aturan ambang)'],
+      : result.mode === 'vercel'
+        ? 'Browser: CURE + IndoBERT-RCNN pada Vercel'
+        : 'Browser tanpa model: CURE + kategori Permenkes (aturan ambang)'],
     ['Label per anak', result.labelTitle],
     ['Waktu Analisis', result.executionTimestamp],
     ['Berkas Sumber', result.originalFilename],

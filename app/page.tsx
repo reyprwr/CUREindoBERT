@@ -32,13 +32,16 @@ import {
   roleValue,
   hasExcelSignature,
   fromServerResponse,
+  attachIndoBertPredictions,
   interpretSheet,
   createBenchmarkWorkbook,
   exportResultToExcel
 } from '@/lib/stunting-pipeline';
+import { predictOnVercel } from '@/lib/vercel-inference-client';
 
 // Bila diisi (mis. https://<space>.hf.space), analisis dijalankan oleh backend Flask (CURE + IndoBERT-RCNN).
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '');
+const VERCEL_INFERENCE_ENABLED = process.env.NEXT_PUBLIC_VERCEL_INFERENCE === 'true' && !API_URL;
 const MAX_UPLOAD_MB = 64;
 const MAX_K = 20;
 const MAX_C = 20;
@@ -90,6 +93,7 @@ export default function CureIndoBertStuntingPage() {
 
   // File & Processing State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [vercelInferenceConsent, setVercelInferenceConsent] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [processingProgress, setProcessingProgress] = useState<number>(0);
@@ -194,7 +198,25 @@ export default function CureIndoBertStuntingPage() {
     setProcessingProgress(5);
     setProcessingMessage(`Membaca berkas ${file.name}...`);
     try {
-      const result = API_URL ? await analyzeOnServer(file, params) : await analyzeInBrowser(file, params);
+      let result = API_URL ? await analyzeOnServer(file, params) : await analyzeInBrowser(file, params);
+      if (VERCEL_INFERENCE_ENABLED && vercelInferenceConsent) {
+        const notes = result.sheets.flatMap(sheet => {
+          const noteColumns = sheet.columns.filter(column => columnRole(column) === 'notes');
+          return sheet.records.map(record => noteColumns
+            .map(column => String(record[column] ?? '').trim())
+            .filter(Boolean)
+            .join(' | '));
+        });
+        const controller = new AbortController();
+        cancelRef.current = () => controller.abort();
+        setProcessingProgress(70);
+        setProcessingMessage(`Mengirim catatan yang disetujui ke IndoBERT di Vercel (0/${notes.length})...`);
+        const predictions = await predictOnVercel(notes, controller.signal, (completed, total) => {
+          setProcessingProgress(70 + Math.round((completed / total) * 25));
+          setProcessingMessage(`Menjalankan IndoBERT di Vercel (${completed}/${total} batch)...`);
+        });
+        result = attachIndoBertPredictions(result, predictions);
+      }
       setPipelineResult(result);
       setLoadedFile(file);
       setNClusters(params.k);
@@ -287,9 +309,14 @@ export default function CureIndoBertStuntingPage() {
 
   const modeBadge = (() => {
     const client = { text: 'Mode tanpa model: CURE + aturan Permenkes', ok: false };
+    const vercelOptIn = { text: 'IndoBERT di Vercel (perlu persetujuan)', ok: false };
     const serverNoModel = { text: 'Server tanpa checkpoint: CURE + aturan Permenkes', ok: false };
     const model = { text: 'Model IndoBERT-RCNN (server)', ok: true };
-    if (pipelineResult) return pipelineResult.mode === 'client' ? client : pipelineResult.indobertActive ? model : serverNoModel;
+    if (pipelineResult) {
+      if (pipelineResult.mode === 'vercel') return { text: 'Model IndoBERT-RCNN (Vercel)', ok: true };
+      return pipelineResult.mode === 'client' ? client : pipelineResult.indobertActive ? model : serverNoModel;
+    }
+    if (VERCEL_INFERENCE_ENABLED) return vercelOptIn;
     if (!API_URL) return client;
     if (!serverStatus) return { text: 'Memeriksa server analisis...', ok: false };
     if (!serverStatus.ok) return { text: 'Server analisis tidak terjangkau', ok: false };
@@ -644,6 +671,21 @@ export default function CureIndoBertStuntingPage() {
             </div>
 
             {/* Actions */}
+            {VERCEL_INFERENCE_ENABLED && (
+              <label className="flex items-start gap-2.5 rounded-md border border-[#e8d8bb] bg-[#fcf8f0] p-3 text-xs text-[#5d4b2d]">
+                <input
+                  type="checkbox"
+                  checked={vercelInferenceConsent}
+                  onChange={event => setVercelInferenceConsent(event.target.checked)}
+                  className="mt-0.5 accent-[#58725c]"
+                />
+                <span>
+                  Saya setuju mengirimkan hanya teks pada kolom catatan klinis ke layanan IndoBERT di Vercel untuk prediksi.
+                  Jangan masukkan nama, NIK, alamat, atau identitas lain; data harus dianonimkan. Tanpa persetujuan ini,
+                  analisis tetap memakai CURE dan kategori Permenkes tanpa model.
+                </span>
+              </label>
+            )}
             <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
               <button
                 disabled={!selectedFile || isProcessing}

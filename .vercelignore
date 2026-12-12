@@ -1,0 +1,15 @@
+.git/
+.vercel/
+.next/
+node_modules/
+.env*
+*.xlsx
+*.xls
+*.csv
+*.jsonl
+*.parquet
+*.pkl
+*.pickle
+uploads/
+outputs/
+research/

@@ -74,10 +74,11 @@ except ImportError:
     DataLoader = None
 
 try:
-    from transformers import AutoTokenizer, AutoModel
+    from transformers import AutoConfig, AutoTokenizer, AutoModel
     HAS_TRANSFORMERS = True
 except ImportError:
     HAS_TRANSFORMERS = False
+    AutoConfig = None
     AutoTokenizer = None
     AutoModel = None
 
@@ -103,7 +104,8 @@ if HAS_TORCH:
             kernel_size: int = 3,
             num_classes: int = 7,
             dropout: float = 0.3,
-            freeze_bert_layers: int = 8
+            freeze_bert_layers: int = 8,
+            load_pretrained_weights: bool = True
         ):
             super().__init__()
             self.pretrained_model_name = pretrained_model_name
@@ -113,7 +115,13 @@ if HAS_TORCH:
 
             # IndoBERT backbone
             if HAS_TRANSFORMERS and AutoModel is not None:
-                self.bert = AutoModel.from_pretrained(pretrained_model_name)
+                if load_pretrained_weights:
+                    self.bert = AutoModel.from_pretrained(pretrained_model_name)
+                elif AutoConfig is not None:
+                    config = AutoConfig.from_pretrained(pretrained_model_name)
+                    self.bert = AutoModel.from_config(config)
+                else:
+                    raise ImportError("Transformers AutoConfig is required to load a checkpoint.")
                 bert_dim = self.bert.config.hidden_size
                 if freeze_bert_layers > 0 and hasattr(self.bert, "encoder"):
                     for layer in self.bert.encoder.layer[:freeze_bert_layers]:
@@ -399,7 +407,8 @@ class IndoBERTRCNNPipeline:
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
         self.model = IndoBERTRCNNModel(
             pretrained_model_name=self.model_name,
-            num_classes=self.num_classes
+            num_classes=self.num_classes,
+            load_pretrained_weights=False
         )
         self.is_loaded = True
         self.is_trained = False
