@@ -8,6 +8,7 @@ from threading import Lock
 from typing import Any
 
 os.environ.setdefault("HF_HOME", str(Path(tempfile.gettempdir()) / "huggingface"))
+os.environ.pop("GITHUB_LFS_TOKEN", None)
 
 from indobert_rcnn import IndoBERTRCNNPipeline
 
