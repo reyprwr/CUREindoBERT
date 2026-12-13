@@ -1,7 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { fetchProductionCheckpoint } from './fetch-vercel-checkpoint.mjs';
 
-await fetchProductionCheckpoint();
+if (process.env.NEXT_PUBLIC_VERCEL_INFERENCE === 'true') {
+  await fetchProductionCheckpoint();
+} else {
+  console.log('Skipping Vercel checkpoint fetch; using Hugging Face ZeroGPU.');
+}
 
 const build = spawnSync('npm run build', {
   shell: true,
