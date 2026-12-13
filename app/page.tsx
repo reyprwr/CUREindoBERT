@@ -210,10 +210,10 @@ export default function CureIndoBertStuntingPage() {
         const controller = new AbortController();
         cancelRef.current = () => controller.abort();
         setProcessingProgress(70);
-        setProcessingMessage(`Mengirim catatan yang disetujui ke IndoBERT di Vercel (0/${notes.length})...`);
+        setProcessingMessage(`Mengirim catatan yang disetujui via Vercel ke Hugging Face ZeroGPU (0/${notes.length})...`);
         const predictions = await predictOnVercel(notes, controller.signal, (completed, total) => {
           setProcessingProgress(70 + Math.round((completed / total) * 25));
-          setProcessingMessage(`Menjalankan IndoBERT di Vercel (${completed}/${total} batch)...`);
+          setProcessingMessage(`Menjalankan IndoBERT via Hugging Face ZeroGPU (${completed}/${total} batch)...`);
         });
         result = attachIndoBertPredictions(result, predictions);
       }
@@ -309,11 +309,11 @@ export default function CureIndoBertStuntingPage() {
 
   const modeBadge = (() => {
     const client = { text: 'Mode tanpa model: CURE + aturan Permenkes', ok: false };
-    const vercelOptIn = { text: 'IndoBERT di Vercel (perlu persetujuan)', ok: false };
+    const vercelOptIn = { text: 'Hugging Face ZeroGPU (perlu persetujuan)', ok: false };
     const serverNoModel = { text: 'Server tanpa checkpoint: CURE + aturan Permenkes', ok: false };
     const model = { text: 'Model IndoBERT-RCNN (server)', ok: true };
     if (pipelineResult) {
-      if (pipelineResult.mode === 'vercel') return { text: 'Model IndoBERT-RCNN (Vercel)', ok: true };
+      if (pipelineResult.mode === 'vercel') return { text: 'Model IndoBERT-RCNN (Hugging Face ZeroGPU)', ok: true };
       return pipelineResult.mode === 'client' ? client : pipelineResult.indobertActive ? model : serverNoModel;
     }
     if (VERCEL_INFERENCE_ENABLED) return vercelOptIn;
@@ -680,7 +680,7 @@ export default function CureIndoBertStuntingPage() {
                   className="mt-0.5 accent-[#58725c]"
                 />
                 <span>
-                  Saya setuju mengirimkan hanya teks pada kolom catatan klinis ke layanan IndoBERT di Vercel untuk prediksi.
+                  Saya setuju mengirimkan hanya teks pada kolom catatan klinis melalui Vercel ke Hugging Face ZeroGPU Space publik untuk prediksi.
                   Jangan masukkan nama, NIK, alamat, atau identitas lain; data harus dianonimkan. Tanpa persetujuan ini,
                   analisis tetap memakai CURE dan kategori Permenkes tanpa model.
                 </span>
