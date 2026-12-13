@@ -79,6 +79,8 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_CHECKPOINT_PATH = CHECKPOINT_DIR / "indobert_rcnn_stunting.pt"
+DEFAULT_KAGGLE_MODEL_HANDLE = "reyvoprawira/indobertrcnn/pyTorch/e50"
+PREFERRED_CHECKPOINT_NAME = "indobert_rcnn_stunting_e50_warmstart.pt"
 
 ALLOWED_EXTENSIONS = {"xlsx", "xls"}
 
@@ -111,9 +113,39 @@ def allowed_file(filename: str) -> bool:
 
 def get_active_checkpoint_path() -> Optional[str]:
     """Return path to trained checkpoint if available."""
-    if DEFAULT_CHECKPOINT_PATH.exists():
-        return str(DEFAULT_CHECKPOINT_PATH)
-    return None
+    configured_path = os.environ.get("INDOBERT_CHECKPOINT_PATH")
+    checkpoint_path = Path(configured_path).expanduser() if configured_path else DEFAULT_CHECKPOINT_PATH
+    return str(checkpoint_path) if checkpoint_path.is_file() else None
+
+
+def ensure_kaggle_checkpoint() -> Optional[str]:
+    """Download checkpoint .pt from Kaggle Models if no local checkpoint exists."""
+    existing = get_active_checkpoint_path()
+    if existing:
+        return existing
+
+    token = os.environ.get("KAGGLE_API_TOKEN") or os.environ.get("KAGGLE_KEY")
+    if not token:
+        logger.info("KAGGLE_API_TOKEN belum diatur; melewati unduhan checkpoint dari Kaggle.")
+        return None
+
+    handle = (os.environ.get("KAGGLE_MODEL_HANDLE") or DEFAULT_KAGGLE_MODEL_HANDLE).strip()
+    try:
+        import kagglehub
+        dl_dir = Path(kagglehub.model_download(handle))
+        pt_files = sorted(dl_dir.rglob("*.pt"))
+        if not pt_files:
+            logger.warning("Tidak ada file .pt ditemukan di hasil unduhan Kaggle (%s): %s", handle, dl_dir)
+            return None
+
+        preferred = [p for p in pt_files if p.name == PREFERRED_CHECKPOINT_NAME]
+        chosen = preferred[0] if preferred else pt_files[0]
+        os.environ["INDOBERT_CHECKPOINT_PATH"] = str(chosen)
+        logger.info("Checkpoint Kaggle berhasil disiapkan: %s", chosen)
+        return str(chosen)
+    except Exception as e:
+        logger.warning("Gagal mengunduh checkpoint dari Kaggle (%s): %s", handle, e)
+        return None
 
 
 @lru_cache(maxsize=1)
@@ -127,7 +159,7 @@ def _load_classifier(path: str, mtime: float) -> Optional[IndoBERTRCNNPipeline]:
 
 def get_classifier() -> Optional[IndoBERTRCNNPipeline]:
     """Checkpoint dimuat sekali dan dipakai ulang antar-permintaan (dimuat ulang bila berkasnya berubah)."""
-    path = get_active_checkpoint_path()
+    path = get_active_checkpoint_path() or ensure_kaggle_checkpoint()
     return _load_classifier(path, os.path.getmtime(path)) if path else None
 
 
@@ -334,7 +366,8 @@ def prepare_workbook(src_path: Path, clean_path: Path, reference_date: date) -> 
         clean = data.loc[keep, [h for h in headers if column_role(h) != "identifier"]].copy()
         if use_measured:
             clean["Usia_Bulan_Saat_Ukur"] = [a for a, k in zip(ages, keep) if k]
-        clean.insert(0, "Baris_Excel", [int(i) + 1 for i, k in zip(data.index, keep) if k])
+        if "Baris_Excel" not in clean.columns:
+            clean.insert(0, "Baris_Excel", [int(i) + 1 for i, k in zip(data.index, keep) if k])
         if not len(clean):
             skipped.append({"sheet_name": s_name, "reason": f"Semua {len(excluded)} baris dikeluarkan saat validasi "
                             f"(contoh baris {excluded[0]['row']}: {'; '.join(excluded[0]['reasons'])})"})
@@ -390,7 +423,7 @@ def _api_error(message: str, status: int = 400, **extra: Any):
 @app.route("/", methods=["GET"])
 def index():
     """Render modern minimalist file upload and configuration interface."""
-    has_checkpoint = DEFAULT_CHECKPOINT_PATH.exists()
+    has_checkpoint = get_active_checkpoint_path() is not None
     return render_template("index.html", has_checkpoint=has_checkpoint)
 
 
@@ -651,7 +684,7 @@ def train_model():
             test_ratio=test_ratio
         )
 
-        epochs = int(data.get("epochs", 3))
+        epochs = int(data.get("epochs", 8))
         batch_size = int(data.get("batch_size", 8))
         lr = float(data.get("lr", 2e-5))
 
@@ -698,13 +731,14 @@ def train_model():
 @app.route("/api/health", methods=["GET"])
 def health_check():
     """System health and model checkpoint status probe."""
-    has_checkpoint = DEFAULT_CHECKPOINT_PATH.exists()
+    checkpoint_path = get_active_checkpoint_path()
+    has_checkpoint = checkpoint_path is not None
     return jsonify({
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat(),
         "active_jobs": len(JOB_STORE),
         "has_trained_checkpoint": has_checkpoint,
-        "checkpoint_path": DEFAULT_CHECKPOINT_PATH.name if has_checkpoint else None  # tanpa path absolut server
+        "checkpoint_path": Path(checkpoint_path).name if checkpoint_path else None  # tanpa path absolut server
     })
 
 
@@ -815,3 +849,6 @@ if __name__ == "__main__":
     debug = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
     logger.info("Starting CURE-IndoBERT server on port %d (debug=%s)", port, debug)
     app.run(host="0.0.0.0", port=port, debug=debug)
+```[cite: 1]
+
+Pastikan `kagglehub` sudah ada di `requirements.txt` dan `KAGGLE_API_TOKEN` (token baru) sudah terpasang di *secrets* Hugging Face Space.
