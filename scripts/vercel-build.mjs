@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { fetchPreviewCheckpoint } from './fetch-vercel-checkpoint.mjs';
+import { fetchProductionCheckpoint } from './fetch-vercel-checkpoint.mjs';
 
-await fetchPreviewCheckpoint();
+await fetchProductionCheckpoint();
 
 const build = spawnSync('npm run build', {
   shell: true,

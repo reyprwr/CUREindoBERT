@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 export const MIN_CHECKPOINT_BYTES = 100_000_000;
 const MAX_CHECKPOINT_BYTES = 1_000_000_000;
 const REPO_OWNER = 'reyprwr';
-const REPO_NAME = 'Stunting';
-const PREVIEW_BRANCH = 'vercel-hobby-preview-20261213';
+const REPO_NAME = 'CUREindoBERT';
+const PRODUCTION_BRANCH = 'main';
 const POINTER_VERSION = 'version https://git-lfs.github.com/spec/v1';
 
 export function parseGitLfsPointer(
@@ -58,11 +58,11 @@ export async function fetchCheckpointFromGitLfs({
     return { downloaded: false, size: fileInfo.size };
   }
   if (!token) {
-    throw new Error('Set GITHUB_LFS_TOKEN in Vercel Preview environment variables.');
+    throw new Error('Set GITHUB_LFS_TOKEN in the new Vercel project Production environment variables.');
   }
   if (owner.toLowerCase() !== REPO_OWNER.toLowerCase()
     || repo.toLowerCase() !== REPO_NAME.toLowerCase()
-    || branch !== PREVIEW_BRANCH) {
+    || branch !== PRODUCTION_BRANCH) {
     throw new Error('Refusing to fetch the checkpoint from an unexpected repository or branch.');
   }
 
@@ -137,9 +137,9 @@ export async function fetchCheckpointFromGitLfs({
   return { downloaded: true, size };
 }
 
-export async function fetchPreviewCheckpoint() {
-  if (process.env.VERCEL_ENV !== 'preview') {
-    console.log('Skipping Git LFS checkpoint fetch outside Vercel Preview.');
+export async function fetchProductionCheckpoint() {
+  if (process.env.VERCEL_ENV !== 'production') {
+    console.log('Skipping Git LFS checkpoint fetch outside Vercel Production.');
     return;
   }
 

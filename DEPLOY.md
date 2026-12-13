@@ -46,17 +46,17 @@ Catatan: CURE hierarkis di Python lambat untuk `sample_size` besar. Gunicorn dib
 
 *Project → Settings → Environment Variables*: tambahkan `NEXT_PUBLIC_API_URL=https://<user>-<space>.hf.space` (tanpa `/` di akhir), lalu **Redeploy**. Variabel ini ditanam saat build, jadi perubahan baru berlaku setelah redeploy.
 
-## 4. IndoBERT on Vercel Hobby (best-effort, CPU only)
+## 4. IndoBERT on the new CUREindoBERT Vercel project (best-effort, CPU only)
 
 The Vercel Python function at `api/predict.py` accepts up to 32 clinical notes per request. CURE and the workbook stay in the browser; note text is sent only after the user checks the consent box. The function loads `checkpoints/indobert_rcnn_stunting_e50_warmstart.pt` from Git LFS and downloads the public IndoBERT tokenizer/config on cold start.
 
-The checkpoint alone is about 510 MB, and PyTorch/Transformers make the function larger than Vercel's standard 500 MB Python bundle limit. For a Hobby-only attempt:
+The checkpoint alone is about 510 MB, and PyTorch/Transformers make the function larger than Vercel's standard 500 MB Python bundle limit. For the new Vercel project connected to `reyprwr/CUREindoBERT`:
 
-1. Keep the Vercel project on Hobby; do not enable paid features or upgrade.
-2. Set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` and `NEXT_PUBLIC_VERCEL_INFERENCE=true` in the **Preview** environment variables. Leave Production unset until the preview is verified.
-3. Create a GitHub fine-grained personal access token limited to `reyprwr/Stunting` with **Contents: Read-only**, then add it as a sensitive secret in the **Preview** environment under `GITHUB_LFS_TOKEN`. Do not commit the token or put it in a `NEXT_PUBLIC_` variable. The Preview build uses it to fetch and verify the LFS object before packaging the Python function; the Python handler removes it from its runtime environment. Each Preview build may download about 510 MB from Git LFS; avoid unnecessary redeploys and watch GitHub LFS bandwidth limits.
-4. Keep `NEXT_PUBLIC_API_URL` unset so the workbook is not sent to another backend. After setting the token, make a fresh Preview deployment. The build skips LFS fetching for Production deployments.
-5. Open the Preview URL and explicitly opt in before sending any notes. The function does not log note text. Anonymize clinical notes first; the Vercel endpoint is public and CPU-only, so cold starts and predictions may be slow. This is a feasibility test, not a production health service.
+1. Keep the new Vercel project on Hobby; do not enable paid features or upgrade.
+2. Set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` and `NEXT_PUBLIC_VERCEL_INFERENCE=true` in the new project's **Production** environment variables.
+3. Create a GitHub fine-grained personal access token limited to `reyprwr/CUREindoBERT` with **Contents: Read-only**, then add it as a sensitive **Production** secret under `GITHUB_LFS_TOKEN` in the new Vercel project. Do not commit the token or put it in a `NEXT_PUBLIC_` variable. The Production build on `main` uses it to fetch and verify the LFS object before packaging the Python function; the Python handler removes it from its runtime environment. Each Production build may download about 510 MB from Git LFS; avoid unnecessary redeploys and watch GitHub LFS bandwidth limits.
+4. Keep `NEXT_PUBLIC_API_URL` unset so the workbook is not sent to another backend. Redeploy the new project's `main` branch after setting the variables.
+5. Open the new project's deployment URL and explicitly opt in before sending any notes. The function does not log note text. Anonymize clinical notes first; the Vercel endpoint is public and CPU-only, so cold starts and predictions may be slow. This is a feasibility test, not a production health service.
 
 ## 5. Privasi data (UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi)
 

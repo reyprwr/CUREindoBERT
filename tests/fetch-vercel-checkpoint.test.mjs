@@ -59,7 +59,7 @@ test('downloads and verifies a checkpoint through the Git LFS batch API', async 
     const result = await fetchCheckpointFromGitLfs({
       checkpointPath,
       token: 'test-token',
-      branch: 'vercel-hobby-preview-20261213',
+      branch: 'main',
       fetchImpl,
       minCheckpointBytes: 1,
     });
@@ -100,7 +100,7 @@ test('rejects a checkpoint download with the wrong SHA-256', async () => {
       fetchCheckpointFromGitLfs({
         checkpointPath,
         token: 'test-token',
-        branch: 'vercel-hobby-preview-20261213',
+        branch: 'main',
         fetchImpl,
         minCheckpointBytes: 1,
       }),
